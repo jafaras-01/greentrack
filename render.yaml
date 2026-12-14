@@ -1,6 +1,7 @@
 services:
   - type: web
     name: greentrack-ai
+    plan: free
     runtime: python
     rootDir: ai-service
     buildCommand: pip install -r requirements.txt
@@ -15,6 +16,7 @@ services:
 
   - type: web
     name: greentrack-api
+    plan: free
     runtime: docker
     rootDir: backend
     dockerfilePath: ./Dockerfile
