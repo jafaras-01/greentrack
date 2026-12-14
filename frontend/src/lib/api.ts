@@ -1,7 +1,8 @@
 import type { ApiResponse } from '../types/auth'
 
 const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1'
+  import.meta.env.VITE_API_BASE_URL ||
+  'https://zubcetsxpiabvwrsvrrt.supabase.co/functions/v1/api'
 
 const TOKEN_KEY = 'greentrack_token'
 
