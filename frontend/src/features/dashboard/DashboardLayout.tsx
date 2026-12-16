@@ -43,7 +43,7 @@ const ROLE_NAV: Record<UserRole, NavItem[]> = {
     { label: 'Setoran Sampah', to: '/deposits', icon: FileText },
   ],
   ADMIN: [
-    { label: 'Analytics & Laporan', to: '/admin', icon: BarChart3 },
+    { label: 'Analytics', to: '/admin', icon: BarChart3 },
     { label: 'Verifikasi Laporan', to: '/waste-reports', icon: FileText },
     { label: 'Kelola Penjemputan', to: '/pickups', icon: Truck },
     { label: 'Kelola Fasilitas', to: '/facilities', icon: MapPin },
@@ -177,10 +177,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="text-right">
-              <p className="text-sm font-semibold text-[#0F172A]">{user?.name}</p>
-              <p className="text-xs text-[#64748B]">{user?.email}</p>
-            </div>
+            <p className="text-sm font-semibold text-[#16A34A]">{user?.name}</p>
           </div>
         </header>
 

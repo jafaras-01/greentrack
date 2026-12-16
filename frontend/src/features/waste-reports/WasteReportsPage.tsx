@@ -8,10 +8,12 @@ import {
   Trash2,
   Pencil,
   Search,
+  Download,
   X,
 } from 'lucide-react'
 import { apiRequest, ApiError } from '../../lib/api'
 import type { WasteCategory, WasteReport, VerificationStatus } from '../../types/waste'
+import { generateGreenTrackPdf } from '../../utils/pdfReport'
 import { useAuth } from '../auth/AuthContext'
 import { DashboardLayout } from '../dashboard/DashboardLayout'
 
@@ -248,18 +250,65 @@ export function WasteReportsPage() {
     }
   }
 
+  function handleExportUserReportsPdf() {
+    const totalWeight = filteredReports.reduce(
+      (s, r) => s + Number(r.estimated_weight || 0),
+      0
+    )
+    const verifiedCount = filteredReports.filter(
+      (r) => r.verification_status === 'VERIFIED'
+    ).length
+
+    generateGreenTrackPdf({
+      filename: `Laporan-Sampah-${(user?.name ?? 'Warga').replace(/\s+/g, '-')}-${new Date().toISOString().slice(0, 10)}.pdf`,
+      title: 'Laporan Riwayat Pemilahan Sampah Warga',
+      subtitle: `Periode s/d ${new Date().toLocaleDateString('id-ID')} • Kota Surabaya`,
+      printedBy: user?.name ?? 'Warga GreenTrack',
+      summary: [
+        { label: 'Jumlah Laporan Tercetak', value: `${filteredReports.length} laporan` },
+        { label: 'Laporan Terverifikasi', value: `${verifiedCount} laporan` },
+        { label: 'Total Estimasi Berat Sampah', value: `${totalWeight.toFixed(2)} kg` },
+      ],
+      columns: ['Tanggal', 'Kategori', 'Berat (kg)', 'Catatan', 'Status'],
+      rows: filteredReports.map((r, index) => [
+        `${index + 1}. ${new Date(r.created_at).toLocaleDateString('id-ID')}`,
+        r.category?.name ?? `#${r.category_id}`,
+        `${r.estimated_weight} kg`,
+        r.description || '-',
+        r.verification_status === 'VERIFIED'
+          ? 'Terverifikasi'
+          : r.verification_status === 'REJECTED'
+            ? 'Ditolak'
+            : 'Menunggu Verifikasi',
+      ]),
+    })
+  }
+
   return (
     <DashboardLayout>
       <div className="max-w-6xl mx-auto space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold text-[#0F172A]">
-            {isAdmin ? 'Verifikasi Laporan Sampah' : 'Laporan Sampah'}
-          </h1>
-          <p className="text-sm text-[#64748B] mt-1">
-            {isAdmin
-              ? 'Tinjau dan verifikasi laporan pemilahan sampah yang dikirimkan oleh warga.'
-              : 'Catat hasil pemilahan sampah Anda dari rumah. Laporan terverifikasi akan menambah saldo Green Points.'}
-          </p>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-[#0F172A]">
+              {isAdmin ? 'Verifikasi Laporan Sampah' : 'Laporan Sampah'}
+            </h1>
+            <p className="text-sm text-[#64748B] mt-1">
+              {isAdmin
+                ? 'Tinjau dan verifikasi laporan pemilahan sampah yang dikirimkan oleh warga.'
+                : 'Catat hasil pemilahan sampah Anda dari rumah. Laporan terverifikasi akan menambah saldo Green Points.'}
+            </p>
+          </div>
+
+          {canCreateReport && (
+            <button
+              onClick={handleExportUserReportsPdf}
+              disabled={loading}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#14532D] hover:bg-[#16A34A] disabled:opacity-50 text-white text-sm font-medium transition shadow-sm"
+            >
+              <Download className="w-4 h-4" />
+              Export Laporan PDF
+            </button>
+          )}
         </div>
 
         {error && (

@@ -10,8 +10,8 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <script type="module" crossorigin src="/assets/index-By5mm9IT.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-VauM8FLI.css">
+    <script type="module" crossorigin src="/assets/index-C-1rhdh3.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-B01jIl9f.css">
   </head>
   <body class="bg-[#F8FAFC] text-[#0F172A] antialiased">
     <div id="root"></div>

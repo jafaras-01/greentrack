@@ -5,14 +5,12 @@ import {
   Scale,
   Truck,
   FileText,
-  Download,
   BarChart3,
   Clock,
   ArrowRight,
   AlertCircle,
 } from 'lucide-react'
 import { apiRequest, ApiError } from '../../lib/api'
-import { generateGreenTrackPdf } from '../../utils/pdfReport'
 import { useAuth } from '../auth/AuthContext'
 import { DashboardLayout } from './DashboardLayout'
 
@@ -68,37 +66,6 @@ export function DashboardPage() {
     return <Navigate to="/admin" replace />
   }
 
-  function handleDownloadPersonalPdf() {
-    if (!data) return
-    generateGreenTrackPdf({
-      filename: `Rekap-Kontribusi-GreenTrack-${new Date().toISOString().slice(0, 10)}.pdf`,
-      title: 'Rekapitulasi Kontribusi Pengelolaan Sampah Warga',
-      subtitle: `Periode s/d ${new Date().toLocaleDateString('id-ID')} • Kota Surabaya`,
-      printedBy: `${user?.name ?? '-'} (${user?.email ?? '-'})`,
-      summary: [
-        { label: 'Total Sampah Terverifikasi', value: `${data.verified_waste_weight} kg` },
-        {
-          label: 'Laporan Sampah',
-          value: `${data.total_reports} laporan (${data.verified_reports} terverifikasi)`,
-        },
-        {
-          label: 'Penjemputan Sampah',
-          value: `${data.total_pickups} permintaan (${data.completed_pickups} selesai)`,
-        },
-        { label: 'Saldo Green Points', value: `${data.green_points} pts` },
-      ],
-      columns: ['ID', 'Aktivitas', 'Kategori', 'Berat (kg)', 'Status', 'Tanggal'],
-      rows: data.recent_activities.map((act) => [
-        act.id,
-        act.type,
-        act.category,
-        `${act.weight} kg`,
-        act.status,
-        new Date(act.created_at).toLocaleDateString('id-ID'),
-      ]),
-    })
-  }
-
   const maxCatWeight = Math.max(
     1,
     ...(data?.category_breakdown.map((c) => c.weight) ?? [1])
@@ -134,24 +101,11 @@ export function DashboardPage() {
   return (
     <DashboardLayout>
       <div className="max-w-6xl mx-auto space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-[#0F172A]">Halo, {user?.name}</h1>
-            <p className="text-sm text-[#64748B] mt-1">
-              Pantau ringkasan kontribusi pemilahan sampah Anda di Surabaya.
-            </p>
-          </div>
-
-          {user?.role === 'USER' && (
-            <button
-              onClick={handleDownloadPersonalPdf}
-              disabled={!data || loading}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:border-[#16A34A] text-[#0F172A] disabled:opacity-50 text-sm font-medium transition"
-            >
-              <Download className="w-4 h-4 text-[#16A34A]" />
-              Unduh Rekap Kontribusi (PDF)
-            </button>
-          )}
+        <div>
+          <h1 className="text-2xl font-bold text-[#0F172A]">Halo, {user?.name}</h1>
+          <p className="text-sm text-[#64748B] mt-1">
+            Pantau ringkasan kontribusi pemilahan sampah Anda di Surabaya.
+          </p>
         </div>
 
         {error && (
