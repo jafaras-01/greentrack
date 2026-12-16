@@ -56,6 +56,13 @@ class PickupController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        if ($request->user()->hasRole([Role::ADMIN, Role::COLLECTOR])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Permintaan penjemputan hanya dapat diajukan oleh akun Warga.',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
         $validated = $request->validate([
             'category_id' => ['required', 'integer', 'exists:waste_categories,id'],
             'estimated_weight' => ['required', 'numeric', 'gt:0', 'max:10000'],

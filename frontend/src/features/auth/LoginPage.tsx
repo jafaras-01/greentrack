@@ -77,27 +77,27 @@ export function LoginPage() {
           </p>
         </div>
 
-        {/* Multi-Role Quick Fill Box */}
+        {/* Quick Demo Accounts */}
         <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-slate-200 space-y-2">
           <p className="text-xs font-semibold text-[#14532D]">
-            Akun Demo Pengujian Multi-Role (Klik untuk isi otomatis):
+            Akses Cepat Akun Demo:
           </p>
           <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => fillDemo('admin@greentrack.id', 'Admin123!')}
-              className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-[#16A34A] text-xs font-medium text-[#0F172A] transition"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-[#16A34A]" />
-              Role ADMIN
-            </button>
             <button
               type="button"
               onClick={() => fillDemo('user@greentrack.id', 'User1234!')}
               className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-[#16A34A] text-xs font-medium text-[#0F172A] transition"
             >
               <User className="w-3.5 h-3.5 text-[#16A34A]" />
-              Role USER
+              Akun Warga
+            </button>
+            <button
+              type="button"
+              onClick={() => fillDemo('admin@greentrack.id', 'Admin123!')}
+              className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-[#16A34A] text-xs font-medium text-[#0F172A] transition"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-[#16A34A]" />
+              Akun Admin
             </button>
           </div>
         </div>

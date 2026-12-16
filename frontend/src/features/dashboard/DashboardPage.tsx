@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 import {
   Award,
   Scale,
@@ -54,6 +54,7 @@ export function DashboardPage() {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    if (user?.role === 'ADMIN') return
     setLoading(true)
     apiRequest<DashboardStats>('/dashboard')
       .then((res) => setData(res.data))
@@ -61,31 +62,32 @@ export function DashboardPage() {
         setError(err instanceof ApiError ? err.message : 'Gagal memuat statistik dashboard.')
       })
       .finally(() => setLoading(false))
-  }, [])
+  }, [user?.role])
 
-  function handleDownloadPdf() {
+  if (user?.role === 'ADMIN') {
+    return <Navigate to="/admin" replace />
+  }
+
+  function handleDownloadPersonalPdf() {
     if (!data) return
     generateGreenTrackPdf({
-      filename: `Laporan-Dashboard-GreenTrack-${new Date().toISOString().slice(0, 10)}.pdf`,
-      title:
-        data.scope === 'GLOBAL'
-          ? 'Laporan Statistik Operasional Global GreenTrack'
-          : 'Laporan Kontribusi Pengelolaan Sampah Pengguna',
-      subtitle: `Periode cetak s/d ${new Date().toLocaleDateString('id-ID')} • Kota Surabaya`,
-      printedBy: `${user?.name ?? '-'} (${user?.email ?? '-'} • Role: ${user?.role ?? '-'})`,
+      filename: `Rekap-Kontribusi-GreenTrack-${new Date().toISOString().slice(0, 10)}.pdf`,
+      title: 'Rekapitulasi Kontribusi Pengelolaan Sampah Warga',
+      subtitle: `Periode s/d ${new Date().toLocaleDateString('id-ID')} • Kota Surabaya`,
+      printedBy: `${user?.name ?? '-'} (${user?.email ?? '-'})`,
       summary: [
-        { label: 'Total Berat Sampah Terverifikasi', value: `${data.verified_waste_weight} kg` },
+        { label: 'Total Sampah Terverifikasi', value: `${data.verified_waste_weight} kg` },
         {
-          label: 'Total Laporan Sampah',
-          value: `${data.total_reports} laporan (${data.verified_reports} terverifikasi, ${data.pending_reports} pending)`,
+          label: 'Laporan Sampah',
+          value: `${data.total_reports} laporan (${data.verified_reports} terverifikasi)`,
         },
         {
-          label: 'Total Penjemputan (Pickup)',
+          label: 'Penjemputan Sampah',
           value: `${data.total_pickups} permintaan (${data.completed_pickups} selesai)`,
         },
-        { label: 'Total Green Points', value: `${data.green_points} pts` },
+        { label: 'Saldo Green Points', value: `${data.green_points} pts` },
       ],
-      columns: ['ID', 'Jenis Aktivitas', 'Kategori', 'Berat (kg)', 'Status', 'Tanggal'],
+      columns: ['ID', 'Aktivitas', 'Kategori', 'Berat (kg)', 'Status', 'Tanggal'],
       rows: data.recent_activities.map((act) => [
         act.id,
         act.type,
@@ -106,25 +108,25 @@ export function DashboardPage() {
     {
       label: 'Sampah Terverifikasi',
       value: `${data?.verified_waste_weight ?? 0} kg`,
-      sub: data?.scope === 'GLOBAL' ? 'Akumulasi seluruh pengguna' : 'Kontribusi terverifikasi Anda',
+      sub: 'Total kontribusi terverifikasi',
       icon: Scale,
     },
     {
       label: 'Laporan Sampah',
       value: String(data?.total_reports ?? 0),
-      sub: `${data?.verified_reports ?? 0} verified • ${data?.pending_reports ?? 0} pending`,
+      sub: `${data?.verified_reports ?? 0} terverifikasi • ${data?.pending_reports ?? 0} menunggu`,
       icon: FileText,
     },
     {
-      label: 'Penjemputan (Pickup)',
+      label: 'Penjemputan',
       value: String(data?.total_pickups ?? 0),
-      sub: `${data?.completed_pickups ?? 0} selesai • ${data?.pending_pickups ?? 0} pending`,
+      sub: `${data?.completed_pickups ?? 0} selesai • ${data?.pending_pickups ?? 0} menunggu`,
       icon: Truck,
     },
     {
       label: 'Green Points',
       value: `${(data?.green_points ?? 0).toLocaleString('id-ID')} pts`,
-      sub: data?.scope === 'GLOBAL' ? 'Total poin terdistribusi' : 'Saldo poin aktif',
+      sub: 'Saldo poin aktif Anda',
       icon: Award,
     },
   ]
@@ -132,26 +134,24 @@ export function DashboardPage() {
   return (
     <DashboardLayout>
       <div className="max-w-6xl mx-auto space-y-6">
-        {/* Header + Generate PDF */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-[#0F172A]">
-              Halo, {user?.name}
-            </h1>
+            <h1 className="text-2xl font-bold text-[#0F172A]">Halo, {user?.name}</h1>
             <p className="text-sm text-[#64748B] mt-1">
-              Statistik real-time pengelolaan sampah GreenTrack Surabaya (Role:{' '}
-              <span className="font-semibold text-[#14532D]">{user?.role}</span>).
+              Pantau ringkasan kontribusi pemilahan sampah Anda di Surabaya.
             </p>
           </div>
 
-          <button
-            onClick={handleDownloadPdf}
-            disabled={!data || loading}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#14532D] hover:bg-[#16A34A] disabled:opacity-50 text-white text-sm font-medium transition shadow-sm"
-          >
-            <Download className="w-4 h-4" />
-            Generate Laporan PDF
-          </button>
+          {user?.role === 'USER' && (
+            <button
+              onClick={handleDownloadPersonalPdf}
+              disabled={!data || loading}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:border-[#16A34A] text-[#0F172A] disabled:opacity-50 text-sm font-medium transition"
+            >
+              <Download className="w-4 h-4 text-[#16A34A]" />
+              Unduh Rekap Kontribusi (PDF)
+            </button>
+          )}
         </div>
 
         {error && (
@@ -182,48 +182,49 @@ export function DashboardPage() {
           ))}
         </div>
 
-        {/* Quick Actions */}
-        <div className="grid sm:grid-cols-3 gap-4">
-          <Link
-            to="/waste-reports"
-            className="bg-white rounded-2xl border border-slate-200 p-4 hover:border-[#16A34A] transition flex items-center justify-between"
-          >
-            <div>
-              <p className="font-semibold text-sm text-[#0F172A]">Kelola Laporan Sampah</p>
-              <p className="text-xs text-[#64748B] mt-0.5">Tambah, edit, filter & cetak PDF</p>
-            </div>
-            <ArrowRight className="w-4 h-4 text-[#16A34A]" />
-          </Link>
-          <Link
-            to="/pickups"
-            className="bg-white rounded-2xl border border-slate-200 p-4 hover:border-[#16A34A] transition flex items-center justify-between"
-          >
-            <div>
-              <p className="font-semibold text-sm text-[#0F172A]">Jadwalkan Penjemputan</p>
-              <p className="text-xs text-[#64748B] mt-0.5">Ajukan & pantau status pickup</p>
-            </div>
-            <ArrowRight className="w-4 h-4 text-[#16A34A]" />
-          </Link>
-          <Link
-            to="/facilities"
-            className="bg-white rounded-2xl border border-slate-200 p-4 hover:border-[#16A34A] transition flex items-center justify-between"
-          >
-            <div>
-              <p className="font-semibold text-sm text-[#0F172A]">Peta Bank Sampah</p>
-              <p className="text-xs text-[#64748B] mt-0.5">Cari fasilitas daur ulang Surabaya</p>
-            </div>
-            <ArrowRight className="w-4 h-4 text-[#16A34A]" />
-          </Link>
-        </div>
+        {/* Quick Actions for Citizen */}
+        {user?.role === 'USER' && (
+          <div className="grid sm:grid-cols-3 gap-4">
+            <Link
+              to="/waste-reports"
+              className="bg-white rounded-2xl border border-slate-200 p-4 hover:border-[#16A34A] transition flex items-center justify-between"
+            >
+              <div>
+                <p className="font-semibold text-sm text-[#0F172A]">Kirim Laporan Sampah</p>
+                <p className="text-xs text-[#64748B] mt-0.5">Catat hasil pilahan dari rumah</p>
+              </div>
+              <ArrowRight className="w-4 h-4 text-[#16A34A]" />
+            </Link>
+            <Link
+              to="/pickups"
+              className="bg-white rounded-2xl border border-slate-200 p-4 hover:border-[#16A34A] transition flex items-center justify-between"
+            >
+              <div>
+                <p className="font-semibold text-sm text-[#0F172A]">Jadwalkan Penjemputan</p>
+                <p className="text-xs text-[#64748B] mt-0.5">Minta petugas jemput ke lokasi</p>
+              </div>
+              <ArrowRight className="w-4 h-4 text-[#16A34A]" />
+            </Link>
+            <Link
+              to="/facilities"
+              className="bg-white rounded-2xl border border-slate-200 p-4 hover:border-[#16A34A] transition flex items-center justify-between"
+            >
+              <div>
+                <p className="font-semibold text-sm text-[#0F172A]">Cari Bank Sampah</p>
+                <p className="text-xs text-[#64748B] mt-0.5">Lihat peta fasilitas Surabaya</p>
+              </div>
+              <ArrowRight className="w-4 h-4 text-[#16A34A]" />
+            </Link>
+          </div>
+        )}
 
         {/* Chart & Recent Activities */}
         <div className="grid lg:grid-cols-12 gap-6">
-          {/* Category Breakdown Chart */}
           <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="font-semibold text-base text-[#0F172A] flex items-center gap-2">
                 <BarChart3 className="w-4 h-4 text-[#16A34A]" />
-                Statistik Kategori Sampah
+                Distribusi Kategori Sampah
               </h2>
               <span className="text-xs text-[#64748B]">Volume (kg)</span>
             </div>
@@ -259,7 +260,6 @@ export function DashboardPage() {
             )}
           </div>
 
-          {/* Recent Activities */}
           <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 overflow-hidden">
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
               <h2 className="font-semibold text-base text-[#0F172A] flex items-center gap-2">
@@ -282,7 +282,7 @@ export function DashboardPage() {
                 <table className="w-full text-sm text-left">
                   <thead className="bg-[#F8FAFC] text-xs uppercase text-[#64748B] border-b border-slate-200">
                     <tr>
-                      <th className="px-5 py-3">Jenis</th>
+                      <th className="px-5 py-3">Aktivitas</th>
                       <th className="px-5 py-3">Kategori</th>
                       <th className="px-5 py-3">Berat</th>
                       <th className="px-5 py-3">Status</th>

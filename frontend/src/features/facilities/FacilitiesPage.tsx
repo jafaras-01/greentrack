@@ -8,11 +8,9 @@ import {
   Plus,
   Pencil,
   Trash2,
-  Download,
   X,
 } from 'lucide-react'
 import { apiRequest, ApiError } from '../../lib/api'
-import { generateGreenTrackPdf } from '../../utils/pdfReport'
 import { useAuth } from '../auth/AuthContext'
 import { DashboardLayout } from '../dashboard/DashboardLayout'
 
@@ -180,27 +178,6 @@ export function FacilitiesPage() {
     }
   }
 
-  function handleExportPdf() {
-    generateGreenTrackPdf({
-      filename: `Daftar-Fasilitas-Surabaya-${new Date().toISOString().slice(0, 10)}.pdf`,
-      title: 'Daftar Fasilitas Pengelolaan Sampah & Bank Sampah Surabaya',
-      subtitle: 'Direktori Lokasi Terverifikasi GreenTrack Surabaya',
-      printedBy: `${user?.name ?? '-'} (${user?.role ?? '-'})`,
-      summary: [
-        { label: 'Total Lokasi Tercetak', value: `${facilities.length} fasilitas` },
-        { label: 'Filter Kategori Aktif', value: type || 'Semua Kategori' },
-      ],
-      columns: ['Nama Fasilitas', 'Tipe', 'Alamat', 'Telepon', 'Status'],
-      rows: facilities.map((f) => [
-        f.name,
-        f.type.replace('_', ' '),
-        f.address,
-        f.phone || '-',
-        f.verification_status,
-      ]),
-    })
-  }
-
   const mapLat = selected ? Number(selected.latitude) : -7.2845
   const mapLng = selected ? Number(selected.longitude) : 112.7562
   const osmEmbedUrl = `https://www.openstreetmap.org/export/embed.html?bbox=${mapLng - 0.03}%2C${mapLat - 0.02}%2C${mapLng + 0.03}%2C${mapLat + 0.02}&layer=mapnik&marker=${mapLat}%2C${mapLng}`
@@ -210,31 +187,25 @@ export function FacilitiesPage() {
       <div className="max-w-6xl mx-auto space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-[#0F172A]">Recycling Center Locator</h1>
+            <h1 className="text-2xl font-bold text-[#0F172A]">
+              {canManage ? 'Kelola Fasilitas Daur Ulang' : 'Peta Fasilitas Daur Ulang'}
+            </h1>
             <p className="text-sm text-[#64748B] mt-1">
-              Cari, filter, dan lihat peta interaktif bank sampah, TPS 3R, serta rumah kompos di Surabaya.
+              {canManage
+                ? 'Kelola data lokasi bank sampah, TPS 3R, dan rumah kompos terverifikasi di Surabaya.'
+                : 'Temukan lokasi bank sampah, TPS 3R, serta rumah kompos terdekat di Kota Surabaya.'}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {canManage && (
-              <button
-                onClick={openCreateModal}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white text-sm font-medium transition"
-              >
-                <Plus className="w-4 h-4" />
-                Tambah Fasilitas
-              </button>
-            )}
+          {canManage && (
             <button
-              onClick={handleExportPdf}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#14532D] hover:bg-[#16A34A] disabled:opacity-50 text-white text-sm font-medium transition"
+              onClick={openCreateModal}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white text-sm font-medium transition"
             >
-              <Download className="w-4 h-4" />
-              Export PDF
+              <Plus className="w-4 h-4" />
+              Tambah Fasilitas
             </button>
-          </div>
+          )}
         </div>
 
         {error && (
@@ -287,8 +258,8 @@ export function FacilitiesPage() {
           {/* Facility List */}
           <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 overflow-hidden">
             <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
-              <h2 className="font-semibold text-sm text-[#0F172A]">Daftar Fasilitas</h2>
-              <span className="text-xs text-[#64748B]">{facilities.length} lokasi</span>
+              <h2 className="font-semibold text-sm text-[#0F172A]">Daftar Lokasi</h2>
+              <span className="text-xs text-[#64748B]">{facilities.length} fasilitas</span>
             </div>
 
             {loading ? (
@@ -331,7 +302,7 @@ export function FacilitiesPage() {
                       >
                         <button
                           onClick={() => openEditModal(f)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 text-xs font-medium text-[#0F172A] hover:border-[#16A34A]"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-medium text-[#0F172A] hover:border-[#16A34A]"
                         >
                           <Pencil className="w-3 h-3" />
                           Edit
@@ -339,7 +310,7 @@ export function FacilitiesPage() {
                         {isAdmin && (
                           <button
                             onClick={() => handleDeleteFacility(f)}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-red-200 text-xs font-medium text-[#DC2626] hover:bg-red-50"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-red-200 text-xs font-medium text-[#DC2626] hover:bg-red-50"
                           >
                             <Trash2 className="w-3 h-3" />
                             Hapus

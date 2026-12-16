@@ -56,6 +56,13 @@ class WasteReportController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        if ($request->user()->hasRole(Role::ADMIN)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Administrator hanya bertugas memverifikasi laporan warga.',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
         $validated = $request->validate([
             'category_id' => ['required', 'integer', 'exists:waste_categories,id'],
             'estimated_weight' => ['required', 'numeric', 'gt:0', 'max:10000'],

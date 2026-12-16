@@ -1,4 +1,4 @@
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   Leaf,
   LayoutDashboard,
@@ -8,7 +8,6 @@ import {
   MapPin,
   Award,
   Building2,
-  Users,
   BarChart3,
   LogOut,
   Menu,
@@ -27,36 +26,41 @@ interface NavItem {
 const ROLE_NAV: Record<UserRole, NavItem[]> = {
   USER: [
     { label: 'Dashboard', to: '/dashboard', icon: LayoutDashboard },
-    { label: 'AI Classification', to: '/classification', icon: Camera },
-    { label: 'Waste Reports', to: '/waste-reports', icon: FileText },
-    { label: 'Waste Pickup', to: '/pickups', icon: Truck },
-    { label: 'Recycling Map', to: '/facilities', icon: MapPin },
+    { label: 'Klasifikasi AI', to: '/classification', icon: Camera },
+    { label: 'Laporan Sampah', to: '/waste-reports', icon: FileText },
+    { label: 'Penjemputan', to: '/pickups', icon: Truck },
+    { label: 'Peta Fasilitas', to: '/facilities', icon: MapPin },
     { label: 'Green Points', to: '/rewards', icon: Award },
   ],
   COLLECTOR: [
-    { label: 'Dashboard', to: '/dashboard', icon: LayoutDashboard },
-    { label: 'My Tasks', to: '/pickups', icon: Truck },
-    { label: 'Recycling Map', to: '/facilities', icon: MapPin },
+    { label: 'Ringkasan Tugas', to: '/dashboard', icon: LayoutDashboard },
+    { label: 'Tugas Penjemputan', to: '/pickups', icon: Truck },
+    { label: 'Peta Fasilitas', to: '/facilities', icon: MapPin },
   ],
   WASTE_BANK: [
-    { label: 'Dashboard', to: '/dashboard', icon: LayoutDashboard },
-    { label: 'Facility Profile', to: '/dashboard', icon: Building2 },
-    { label: 'Waste Deposits', to: '/deposits', icon: FileText },
-    { label: 'Analytics', to: '/dashboard', icon: BarChart3 },
+    { label: 'Dashboard Fasilitas', to: '/dashboard', icon: LayoutDashboard },
+    { label: 'Kelola Fasilitas', to: '/facilities', icon: Building2 },
+    { label: 'Setoran Sampah', to: '/deposits', icon: FileText },
   ],
   ADMIN: [
-    { label: 'Dashboard', to: '/dashboard', icon: LayoutDashboard },
-    { label: 'User Management', to: '/admin', icon: Users },
-    { label: 'Waste Reports', to: '/waste-reports', icon: FileText },
-    { label: 'Facilities', to: '/facilities', icon: MapPin },
-    { label: 'Pickups', to: '/pickups', icon: Truck },
-    { label: 'Analytics', to: '/admin', icon: BarChart3 },
+    { label: 'Analytics & Laporan', to: '/admin', icon: BarChart3 },
+    { label: 'Verifikasi Laporan', to: '/waste-reports', icon: FileText },
+    { label: 'Kelola Penjemputan', to: '/pickups', icon: Truck },
+    { label: 'Kelola Fasilitas', to: '/facilities', icon: MapPin },
   ],
+}
+
+const ROLE_LABELS: Record<UserRole, string> = {
+  USER: 'Warga',
+  COLLECTOR: 'Petugas Penjemputan',
+  WASTE_BANK: 'Bank Sampah',
+  ADMIN: 'Administrator',
 }
 
 export function DashboardLayout({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
   const navItems = user ? ROLE_NAV[user.role] : []
@@ -78,16 +82,23 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
         </div>
 
         <nav className="flex-1 p-4 space-y-1">
-          {navItems.map(({ label, to, icon: Icon }) => (
-            <Link
-              key={label}
-              to={to}
-              className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-white/85 hover:bg-white/10 hover:text-white transition"
-            >
-              <Icon className="w-4 h-4 text-[#A3E635]" />
-              {label}
-            </Link>
-          ))}
+          {navItems.map(({ label, to, icon: Icon }) => {
+            const active = location.pathname === to
+            return (
+              <Link
+                key={label}
+                to={to}
+                className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition ${
+                  active
+                    ? 'bg-white/15 text-white'
+                    : 'text-white/80 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                <Icon className="w-4 h-4 text-[#A3E635]" />
+                {label}
+              </Link>
+            )
+          })}
         </nav>
 
         <div className="p-4 border-t border-white/10">
@@ -112,17 +123,22 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
               </button>
             </div>
             <nav className="flex-1 p-4 space-y-1">
-              {navItems.map(({ label, to, icon: Icon }) => (
-                <Link
-                  key={label}
-                  to={to}
-                  onClick={() => setSidebarOpen(false)}
-                  className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-white/85 hover:bg-white/10"
-                >
-                  <Icon className="w-4 h-4 text-[#A3E635]" />
-                  {label}
-                </Link>
-              ))}
+              {navItems.map(({ label, to, icon: Icon }) => {
+                const active = location.pathname === to
+                return (
+                  <Link
+                    key={label}
+                    to={to}
+                    onClick={() => setSidebarOpen(false)}
+                    className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium ${
+                      active ? 'bg-white/15 text-white' : 'text-white/80 hover:bg-white/10'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 text-[#A3E635]" />
+                    {label}
+                  </Link>
+                )
+              })}
             </nav>
             <div className="p-4 border-t border-white/10">
               <button
@@ -153,7 +169,10 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
               <Menu className="w-5 h-5" />
             </button>
             <span className="text-sm font-medium text-[#64748B]">
-              Portal <strong className="text-[#14532D]">{user?.role}</strong>
+              Portal{' '}
+              <strong className="text-[#14532D]">
+                {user ? ROLE_LABELS[user.role] : ''}
+              </strong>
             </span>
           </div>
 

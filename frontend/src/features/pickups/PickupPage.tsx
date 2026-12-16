@@ -8,12 +8,11 @@ import {
   Pencil,
   Trash2,
   Search,
-  Download,
+  User,
   X,
 } from 'lucide-react'
 import { apiRequest, ApiError } from '../../lib/api'
 import type { WasteCategory } from '../../types/waste'
-import { generateGreenTrackPdf } from '../../utils/pdfReport'
 import { useAuth } from '../auth/AuthContext'
 import { DashboardLayout } from '../dashboard/DashboardLayout'
 
@@ -29,6 +28,7 @@ type PickupStatus =
 
 interface PickupRecord {
   id: number
+  user_id?: number
   category_id: number
   estimated_weight: string | number
   actual_weight?: string | number | null
@@ -37,6 +37,11 @@ interface PickupRecord {
   status: PickupStatus
   notes?: string | null
   category?: WasteCategory
+  user?: {
+    id: number
+    name: string
+    email: string
+  }
 }
 
 const STEPS: PickupStatus[] = [
@@ -52,7 +57,7 @@ function PickupStepper({ status }: { status: PickupStatus }) {
   if (status === 'CANCELLED' || status === 'REJECTED') {
     return (
       <span className="inline-flex px-2.5 py-1 rounded-full text-xs font-semibold bg-red-50 text-[#DC2626]">
-        {status}
+        {status === 'CANCELLED' ? 'Dibatalkan' : 'Ditolak'}
       </span>
     )
   }
@@ -89,7 +94,8 @@ function toDatetimeLocalValue(isoString: string): string {
 
 export function PickupPage() {
   const { user } = useAuth()
-  const canUpdateStatus = user?.role === 'ADMIN' || user?.role === 'COLLECTOR'
+  const isStaff = user?.role === 'ADMIN' || user?.role === 'COLLECTOR'
+  const canCreatePickup = user?.role === 'USER'
 
   const [categories, setCategories] = useState<WasteCategory[]>([])
   const [pickups, setPickups] = useState<PickupRecord[]>([])
@@ -102,7 +108,7 @@ export function PickupPage() {
   const [statusFilter, setStatusFilter] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('')
 
-  // Create form + validation
+  // Create form + validation (Citizen only)
   const [categoryId, setCategoryId] = useState('')
   const [estimatedWeight, setEstimatedWeight] = useState('')
   const [pickupAddress, setPickupAddress] = useState('')
@@ -111,7 +117,7 @@ export function PickupPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [submitting, setSubmitting] = useState(false)
 
-  // Edit modal
+  // Edit modal (Citizen)
   const [editingPickup, setEditingPickup] = useState<PickupRecord | null>(null)
   const [editCategoryId, setEditCategoryId] = useState('')
   const [editWeight, setEditWeight] = useState('')
@@ -135,7 +141,7 @@ export function PickupPage() {
         setCategoryId(String(catRes.data[0].id))
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Gagal memuat data pickup.')
+      setError(err instanceof ApiError ? err.message : 'Gagal memuat data penjemputan.')
     } finally {
       setLoading(false)
     }
@@ -155,7 +161,8 @@ export function PickupPage() {
         !q ||
         p.pickup_address.toLowerCase().includes(q) ||
         (p.notes ?? '').toLowerCase().includes(q) ||
-        (p.category?.name ?? '').toLowerCase().includes(q)
+        (p.category?.name ?? '').toLowerCase().includes(q) ||
+        (p.user?.name ?? '').toLowerCase().includes(q)
       return matchesStatus && matchesCat && matchesSearch
     })
   }, [pickups, statusFilter, categoryFilter, searchQuery])
@@ -204,10 +211,10 @@ export function PickupPage() {
       setScheduledAt('')
       setNotes('')
       setFieldErrors({})
-      setMessage('Permintaan penjemputan berhasil dibuat dengan status PENDING.')
+      setMessage('Permintaan penjemputan berhasil diajukan dan menunggu persetujuan Admin.')
       await loadData()
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Gagal membuat permintaan pickup.')
+      setError(err instanceof ApiError ? err.message : 'Gagal membuat permintaan penjemputan.')
     } finally {
       setSubmitting(false)
     }
@@ -254,23 +261,23 @@ export function PickupPage() {
         }),
       })
       setEditingPickup(null)
-      setMessage(`Data pickup #${editingPickup.id} berhasil diperbarui.`)
+      setMessage('Jadwal penjemputan berhasil diperbarui.')
       await loadData()
     } catch (err) {
-      setEditError(err instanceof ApiError ? err.message : 'Gagal memperbarui pickup.')
+      setEditError(err instanceof ApiError ? err.message : 'Gagal memperbarui jadwal.')
     } finally {
       setSavingEdit(false)
     }
   }
 
   async function handleDelete(id: number) {
-    if (!window.confirm('Yakin ingin menghapus data penjemputan ini?')) return
+    if (!window.confirm('Yakin ingin menghapus permintaan penjemputan ini?')) return
     try {
       await apiRequest(`/pickups/${id}`, { method: 'DELETE' })
-      setMessage(`Data pickup #${id} berhasil dihapus.`)
+      setMessage('Permintaan penjemputan berhasil dihapus.')
       await loadData()
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Gagal menghapus pickup.')
+      setError(err instanceof ApiError ? err.message : 'Gagal menghapus data.')
     }
   }
 
@@ -278,12 +285,12 @@ export function PickupPage() {
     try {
       await apiRequest(`/pickups/${id}/cancel`, {
         method: 'PATCH',
-        body: JSON.stringify({ reason: 'Dibatalkan oleh pengguna' }),
+        body: JSON.stringify({ reason: 'Dibatalkan oleh warga' }),
       })
-      setMessage(`Pickup #${id} dibatalkan.`)
+      setMessage('Permintaan penjemputan dibatalkan.')
       await loadData()
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Gagal membatalkan pickup.')
+      setError(err instanceof ApiError ? err.message : 'Gagal membatalkan penjemputan.')
     }
   }
 
@@ -293,63 +300,33 @@ export function PickupPage() {
         method: 'PATCH',
         body: JSON.stringify({ status, actual_weight: weight }),
       })
-      setMessage(`Status pickup #${id} diperbarui menjadi ${status}.`)
+      const label =
+        status === 'APPROVED'
+          ? 'Permintaan penjemputan disetujui.'
+          : status === 'ON_THE_WAY'
+            ? 'Status diperbarui: Petugas menuju lokasi.'
+            : status === 'COMPLETED'
+              ? 'Penjemputan selesai (+20 Green Points diberikan ke warga).'
+              : 'Permintaan penjemputan ditolak.'
+      setMessage(label)
       await loadData()
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Gagal mengubah status pickup.')
+      setError(err instanceof ApiError ? err.message : 'Gagal mengubah status penjemputan.')
     }
-  }
-
-  function handleExportPdf() {
-    const totalEst = filteredPickups.reduce(
-      (s, p) => s + Number(p.actual_weight ?? p.estimated_weight ?? 0),
-      0
-    )
-    const completed = filteredPickups.filter((p) => p.status === 'COMPLETED').length
-
-    generateGreenTrackPdf({
-      filename: `Laporan-Pickup-GreenTrack-${new Date().toISOString().slice(0, 10)}.pdf`,
-      title: 'Laporan Penjemputan Sampah (Waste Pickup & Tracking)',
-      subtitle: 'Rekapitulasi Jadwal dan Status Penjemputan Sampah Surabaya',
-      printedBy: `${user?.name ?? '-'} (${user?.role ?? '-'})`,
-      summary: [
-        { label: 'Total Permintaan Pickup', value: `${filteredPickups.length} permintaan` },
-        { label: 'Pickup Selesai (COMPLETED)', value: `${completed} permintaan` },
-        { label: 'Total Volume Sampah', value: `${totalEst.toFixed(2)} kg` },
-      ],
-      columns: ['ID', 'Kategori', 'Berat (kg)', 'Alamat Penjemputan', 'Jadwal', 'Status'],
-      rows: filteredPickups.map((p) => [
-        `#${p.id}`,
-        p.category?.name ?? '-',
-        `${p.actual_weight ?? p.estimated_weight} kg`,
-        p.pickup_address,
-        new Date(p.scheduled_at).toLocaleString('id-ID'),
-        p.status,
-      ]),
-    })
   }
 
   return (
     <DashboardLayout>
       <div className="max-w-6xl mx-auto space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-[#0F172A]">
-              Waste Pickup & Tracking (CRUD)
-            </h1>
-            <p className="text-sm text-[#64748B] mt-1">
-              Ajukan, edit, hapus, filter, dan cetak laporan PDF jadwal penjemputan sampah Surabaya.
-            </p>
-          </div>
-
-          <button
-            onClick={handleExportPdf}
-            disabled={loading}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#14532D] hover:bg-[#16A34A] disabled:opacity-50 text-white text-sm font-medium transition shadow-sm"
-          >
-            <Download className="w-4 h-4" />
-            Export PDF Pickup
-          </button>
+        <div>
+          <h1 className="text-2xl font-bold text-[#0F172A]">
+            {isStaff ? 'Kelola Penjemputan Sampah' : 'Penjemputan Sampah'}
+          </h1>
+          <p className="text-sm text-[#64748B] mt-1">
+            {isStaff
+              ? 'Terima, jadwalkan petugas, dan selesaikan permintaan penjemputan sampah dari warga Surabaya.'
+              : 'Ajukan jadwal penjemputan sampah dari rumah Anda dan pantau statusnya.'}
+          </p>
         </div>
 
         {error && (
@@ -366,120 +343,124 @@ export function PickupPage() {
           </div>
         )}
 
-        {/* Create Pickup Form */}
-        <form
-          onSubmit={handleSubmit}
-          noValidate
-          className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4"
-        >
-          <h2 className="font-semibold text-base text-[#0F172A] flex items-center gap-2">
-            <Truck className="w-4 h-4 text-[#16A34A]" />
-            Ajukan Penjemputan Baru
-          </h2>
-
-          <div className="grid sm:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-[#0F172A] mb-1.5">
-                Kategori Sampah <span className="text-[#DC2626]">*</span>
-              </label>
-              <select
-                value={categoryId}
-                onChange={(e) => setCategoryId(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
-              >
-                {categories.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-[#0F172A] mb-1.5">
-                Estimasi Berat (kg) <span className="text-[#DC2626]">*</span>
-              </label>
-              <input
-                type="number"
-                step="0.1"
-                min="0.1"
-                value={estimatedWeight}
-                onChange={(e) => setEstimatedWeight(e.target.value)}
-                placeholder="5.0"
-                className={`w-full px-3.5 py-2.5 rounded-xl border text-sm ${
-                  fieldErrors.weight ? 'border-[#DC2626]' : 'border-slate-200'
-                }`}
-              />
-              {fieldErrors.weight && (
-                <p className="text-xs text-[#DC2626] mt-1">{fieldErrors.weight}</p>
-              )}
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-[#0F172A] mb-1.5">
-                Jadwal Penjemputan <span className="text-[#DC2626]">*</span>
-              </label>
-              <input
-                type="datetime-local"
-                value={scheduledAt}
-                onChange={(e) => setScheduledAt(e.target.value)}
-                className={`w-full px-3.5 py-2.5 rounded-xl border text-sm ${
-                  fieldErrors.schedule ? 'border-[#DC2626]' : 'border-slate-200'
-                }`}
-              />
-              {fieldErrors.schedule && (
-                <p className="text-xs text-[#DC2626] mt-1">{fieldErrors.schedule}</p>
-              )}
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-[#0F172A] mb-1.5">
-              Alamat Penjemputan (Surabaya) <span className="text-[#DC2626]">*</span>
-            </label>
-            <input
-              type="text"
-              value={pickupAddress}
-              onChange={(e) => setPickupAddress(e.target.value)}
-              placeholder="Jl. Raya Darmo No. 12, Wonokromo, Surabaya"
-              className={`w-full px-3.5 py-2.5 rounded-xl border text-sm ${
-                fieldErrors.address ? 'border-[#DC2626]' : 'border-slate-200'
-              }`}
-            />
-            {fieldErrors.address && (
-              <p className="text-xs text-[#DC2626] mt-1">{fieldErrors.address}</p>
-            )}
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-[#0F172A] mb-1.5">
-              Catatan Tambahan (opsional)
-            </label>
-            <input
-              type="text"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Contoh: Pagar warna hijau, hubungi via WA saat tiba"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={submitting}
-            className="px-5 py-2.5 rounded-xl bg-[#16A34A] hover:bg-[#15803D] disabled:opacity-60 text-white text-sm font-medium transition"
+        {/* Create Pickup Form — ONLY FOR CITIZEN (USER) */}
+        {canCreatePickup && (
+          <form
+            onSubmit={handleSubmit}
+            noValidate
+            className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4"
           >
-            {submitting ? 'Mengirim...' : 'Buat Permintaan Pickup'}
-          </button>
-        </form>
+            <h2 className="font-semibold text-base text-[#0F172A] flex items-center gap-2">
+              <Truck className="w-4 h-4 text-[#16A34A]" />
+              Ajukan Permintaan Penjemputan
+            </h2>
+
+            <div className="grid sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-[#0F172A] mb-1.5">
+                  Kategori Sampah <span className="text-[#DC2626]">*</span>
+                </label>
+                <select
+                  value={categoryId}
+                  onChange={(e) => setCategoryId(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
+                >
+                  {categories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-[#0F172A] mb-1.5">
+                  Estimasi Berat (kg) <span className="text-[#DC2626]">*</span>
+                </label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0.1"
+                  value={estimatedWeight}
+                  onChange={(e) => setEstimatedWeight(e.target.value)}
+                  placeholder="5.0"
+                  className={`w-full px-3.5 py-2.5 rounded-xl border text-sm ${
+                    fieldErrors.weight ? 'border-[#DC2626]' : 'border-slate-200'
+                  }`}
+                />
+                {fieldErrors.weight && (
+                  <p className="text-xs text-[#DC2626] mt-1">{fieldErrors.weight}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-[#0F172A] mb-1.5">
+                  Jadwal Penjemputan <span className="text-[#DC2626]">*</span>
+                </label>
+                <input
+                  type="datetime-local"
+                  value={scheduledAt}
+                  onChange={(e) => setScheduledAt(e.target.value)}
+                  className={`w-full px-3.5 py-2.5 rounded-xl border text-sm ${
+                    fieldErrors.schedule ? 'border-[#DC2626]' : 'border-slate-200'
+                  }`}
+                />
+                {fieldErrors.schedule && (
+                  <p className="text-xs text-[#DC2626] mt-1">{fieldErrors.schedule}</p>
+                )}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-[#0F172A] mb-1.5">
+                Alamat Lengkap Penjemputan <span className="text-[#DC2626]">*</span>
+              </label>
+              <input
+                type="text"
+                value={pickupAddress}
+                onChange={(e) => setPickupAddress(e.target.value)}
+                placeholder="Jl. Raya Darmo No. 12, Wonokromo, Surabaya"
+                className={`w-full px-3.5 py-2.5 rounded-xl border text-sm ${
+                  fieldErrors.address ? 'border-[#DC2626]' : 'border-slate-200'
+                }`}
+              />
+              {fieldErrors.address && (
+                <p className="text-xs text-[#DC2626] mt-1">{fieldErrors.address}</p>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-[#0F172A] mb-1.5">
+                Catatan untuk Petugas (opsional)
+              </label>
+              <input
+                type="text"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Contoh: Pagar warna hijau, hubungi via WA saat tiba"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="px-5 py-2.5 rounded-xl bg-[#16A34A] hover:bg-[#15803D] disabled:opacity-60 text-white text-sm font-medium transition"
+            >
+              {submitting ? 'Mengirim...' : 'Ajukan Penjemputan'}
+            </button>
+          </form>
+        )}
 
         {/* Search & Filter + Pickup List */}
         <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
           <div className="p-5 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div>
-              <h2 className="font-semibold text-base text-[#0F172A]">Daftar & Status Penjemputan</h2>
+              <h2 className="font-semibold text-base text-[#0F172A]">
+                {isStaff ? 'Permintaan Penjemputan Masuk' : 'Riwayat Permintaan Saya'}
+              </h2>
               <p className="text-xs text-[#64748B]">
-                Menampilkan {filteredPickups.length} dari {pickups.length} permintaan
+                Menampilkan {filteredPickups.length} dari {pickups.length} jadwal
               </p>
             </div>
 
@@ -490,7 +471,7 @@ export function PickupPage() {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari alamat / catatan..."
+                  placeholder={isStaff ? 'Cari warga / alamat...' : 'Cari alamat / catatan...'}
                   className="pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs w-full sm:w-52"
                 />
               </div>
@@ -524,7 +505,7 @@ export function PickupPage() {
           </div>
 
           {loading ? (
-            <div className="p-8 text-center text-sm text-[#64748B]">Memuat data pickup...</div>
+            <div className="p-8 text-center text-sm text-[#64748B]">Memuat jadwal...</div>
           ) : filteredPickups.length === 0 ? (
             <div className="p-8 text-center text-sm text-[#64748B]">
               Tidak ada jadwal penjemputan yang sesuai filter.
@@ -534,79 +515,104 @@ export function PickupPage() {
               {filteredPickups.map((p) => (
                 <div key={p.id} className="p-6 space-y-3">
                   <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
+                    <div className="space-y-1">
                       <p className="font-semibold text-[#0F172A]">
-                        #{p.id} • {p.category?.name ?? 'Sampah'} (
-                        {p.actual_weight ?? p.estimated_weight} kg)
+                        {p.category?.name ?? 'Sampah'} ({p.actual_weight ?? p.estimated_weight} kg)
                       </p>
-                      <p className="text-xs text-[#64748B] flex items-center gap-1.5 mt-1">
+                      {isStaff && p.user && (
+                        <p className="text-xs font-medium text-[#14532D] flex items-center gap-1.5">
+                          <User className="w-3.5 h-3.5 shrink-0" />
+                          Pemohon: {p.user.name} ({p.user.email})
+                        </p>
+                      )}
+                      <p className="text-xs text-[#64748B] flex items-center gap-1.5">
                         <MapPin className="w-3.5 h-3.5 shrink-0" />
                         {p.pickup_address}
                       </p>
-                      <p className="text-xs text-[#64748B] flex items-center gap-1.5 mt-0.5">
+                      <p className="text-xs text-[#64748B] flex items-center gap-1.5">
                         <Calendar className="w-3.5 h-3.5 shrink-0" />
                         Jadwal: {new Date(p.scheduled_at).toLocaleString('id-ID')}
                       </p>
                       {p.notes && (
-                        <p className="text-xs text-[#64748B] mt-0.5 italic">
-                          Catatan: {p.notes}
-                        </p>
+                        <p className="text-xs text-[#64748B] italic">Catatan: {p.notes}</p>
                       )}
                     </div>
 
+                    {/* Role-specific Actions */}
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {canUpdateStatus && p.status === 'PENDING' && (
-                        <button
-                          onClick={() => handleStatusUpdate(p.id, 'APPROVED')}
-                          className="px-2.5 py-1.5 rounded-lg bg-[#DCFCE7] text-[#14532D] text-xs font-medium hover:bg-[#16A34A] hover:text-white transition"
-                        >
-                          Approve
-                        </button>
+                      {isStaff ? (
+                        <>
+                          {p.status === 'PENDING' && (
+                            <>
+                              <button
+                                onClick={() => handleStatusUpdate(p.id, 'APPROVED')}
+                                className="px-3 py-1.5 rounded-lg bg-[#16A34A] text-white text-xs font-medium hover:bg-[#15803D] transition"
+                              >
+                                Terima Penjemputan
+                              </button>
+                              <button
+                                onClick={() => handleStatusUpdate(p.id, 'REJECTED')}
+                                className="px-3 py-1.5 rounded-lg bg-red-50 text-[#DC2626] text-xs font-medium hover:bg-[#DC2626] hover:text-white transition"
+                              >
+                                Tolak
+                              </button>
+                            </>
+                          )}
+                          {p.status === 'APPROVED' && (
+                            <button
+                              onClick={() => handleStatusUpdate(p.id, 'ON_THE_WAY')}
+                              className="px-3 py-1.5 rounded-lg bg-[#DCFCE7] text-[#14532D] text-xs font-medium hover:bg-[#16A34A] hover:text-white transition"
+                            >
+                              Kirim Petugas
+                            </button>
+                          )}
+                          {['APPROVED', 'ASSIGNED', 'ON_THE_WAY', 'COLLECTED'].includes(
+                            p.status
+                          ) && (
+                            <button
+                              onClick={() =>
+                                handleStatusUpdate(
+                                  p.id,
+                                  'COMPLETED',
+                                  Number(p.estimated_weight)
+                                )
+                              }
+                              className="px-3 py-1.5 rounded-lg bg-[#14532D] text-white text-xs font-medium hover:bg-[#16A34A] transition"
+                            >
+                              Tandai Selesai
+                            </button>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          {(p.status === 'PENDING' || p.status === 'APPROVED') && (
+                            <>
+                              <button
+                                onClick={() => openEditModal(p)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-[#0F172A] hover:border-[#16A34A] hover:text-[#16A34A] transition"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                                Edit
+                              </button>
+                              <button
+                                onClick={() => handleCancel(p.id)}
+                                className="px-2.5 py-1.5 rounded-lg bg-amber-50 text-[#F59E0B] text-xs font-medium hover:bg-amber-100 transition"
+                              >
+                                Batalkan
+                              </button>
+                            </>
+                          )}
+                          {p.status !== 'COMPLETED' && (
+                            <button
+                              onClick={() => handleDelete(p.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 text-xs font-medium text-[#DC2626] hover:bg-red-50 transition"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              Hapus
+                            </button>
+                          )}
+                        </>
                       )}
-                      {canUpdateStatus &&
-                        ['APPROVED', 'ASSIGNED', 'ON_THE_WAY', 'COLLECTED'].includes(p.status) && (
-                          <button
-                            onClick={() =>
-                              handleStatusUpdate(
-                                p.id,
-                                'COMPLETED',
-                                Number(p.estimated_weight)
-                              )
-                            }
-                            className="px-2.5 py-1.5 rounded-lg bg-[#16A34A] text-white text-xs font-medium hover:bg-[#15803D] transition"
-                          >
-                            Selesaikan (+20 pts)
-                          </button>
-                        )}
-
-                      {(user?.role === 'ADMIN' ||
-                        p.status === 'PENDING' ||
-                        p.status === 'APPROVED') && (
-                        <button
-                          onClick={() => openEditModal(p)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-[#0F172A] hover:border-[#16A34A] hover:text-[#16A34A] transition"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                          Edit
-                        </button>
-                      )}
-
-                      {(p.status === 'PENDING' || p.status === 'APPROVED') && (
-                        <button
-                          onClick={() => handleCancel(p.id)}
-                          className="px-2.5 py-1.5 rounded-lg bg-amber-50 text-[#F59E0B] text-xs font-medium hover:bg-amber-100 transition"
-                        >
-                          Batalkan
-                        </button>
-                      )}
-
-                      <button
-                        onClick={() => handleDelete(p.id)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 text-xs font-medium text-[#DC2626] hover:bg-red-50 transition"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        Hapus
-                      </button>
                     </div>
                   </div>
 
@@ -618,14 +624,12 @@ export function PickupPage() {
         </div>
       </div>
 
-      {/* Edit Pickup Modal */}
+      {/* Edit Pickup Modal (Citizen) */}
       {editingPickup && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
             <div className="flex items-center justify-between">
-              <h3 className="font-bold text-lg text-[#0F172A]">
-                Edit Penjemputan #{editingPickup.id}
-              </h3>
+              <h3 className="font-bold text-lg text-[#0F172A]">Edit Jadwal Penjemputan</h3>
               <button
                 onClick={() => setEditingPickup(null)}
                 className="p-1 rounded-lg hover:bg-slate-100"

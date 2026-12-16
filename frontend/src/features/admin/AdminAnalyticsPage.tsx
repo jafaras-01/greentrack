@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { apiRequest, ApiError } from '../../lib/api'
 import type { UserRole } from '../../types/auth'
+import type { WasteReport } from '../../types/waste'
 import { generateGreenTrackPdf } from '../../utils/pdfReport'
 import { useAuth } from '../auth/AuthContext'
 import { DashboardLayout } from '../dashboard/DashboardLayout'
@@ -41,6 +42,17 @@ interface ManagedUser {
   created_at: string
 }
 
+interface PickupRow {
+  id: number
+  estimated_weight: string | number
+  actual_weight?: string | number | null
+  pickup_address: string
+  scheduled_at: string
+  status: string
+  category?: { name: string }
+  user?: { name: string }
+}
+
 const ROLES: UserRole[] = ['USER', 'COLLECTOR', 'WASTE_BANK', 'ADMIN']
 
 export function AdminAnalyticsPage() {
@@ -48,6 +60,7 @@ export function AdminAnalyticsPage() {
   const [summary, setSummary] = useState<AdminSummary | null>(null)
   const [users, setUsers] = useState<ManagedUser[]>([])
   const [loading, setLoading] = useState(true)
+  const [exportingType, setExportingType] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
 
@@ -65,7 +78,7 @@ export function AdminAnalyticsPage() {
       setSummary(sumRes.data)
       setUsers(usrRes.data)
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Gagal memuat data admin.')
+      setError(err instanceof ApiError ? err.message : 'Gagal memuat data analitik.')
     } finally {
       setLoading(false)
     }
@@ -93,30 +106,30 @@ export function AdminAnalyticsPage() {
         method: 'PATCH',
         body: JSON.stringify({ role: newRole }),
       })
-      setMessage(`Role pengguna #${userId} berhasil diubah menjadi ${newRole}.`)
+      setMessage(`Hak akses akun berhasil diperbarui menjadi ${newRole}.`)
       await loadAdminData()
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Gagal mengubah role pengguna.')
+      setError(err instanceof ApiError ? err.message : 'Gagal mengubah hak akses akun.')
     }
   }
 
-  function handleExportAdminPdf() {
+  function handleExportExecutivePdf() {
     if (!summary) return
     generateGreenTrackPdf({
-      filename: `Laporan-Admin-GreenTrack-${new Date().toISOString().slice(0, 10)}.pdf`,
-      title: 'Laporan Eksekutif & Daftar Pengguna GreenTrack Surabaya',
-      subtitle: 'Rekapitulasi Statistik Operasional dan Multi-Role Access Control',
+      filename: `Laporan-Eksekutif-GreenTrack-${new Date().toISOString().slice(0, 10)}.pdf`,
+      title: 'Laporan Eksekutif Operasional GreenTrack Surabaya',
+      subtitle: 'Ringkasan Statistik Pengelolaan Sampah & Daftar Akun Terdaftar',
       printedBy: `${currentUser?.name ?? 'Administrator'} (${currentUser?.email ?? '-'})`,
       summary: [
         { label: 'Total Pengguna Terdaftar', value: `${summary.total_users} akun (${summary.active_users} aktif)` },
         { label: 'Total Sampah Terverifikasi', value: `${summary.total_verified_waste_weight} kg` },
-        { label: 'Total Laporan Sampah', value: `${summary.total_reports ?? 0} (${summary.verified_reports ?? 0} verified)` },
-        { label: 'Total Penjemputan (Pickup)', value: `${summary.total_pickups} (${summary.completed_pickups} selesai)` },
-        { label: 'Total Fasilitas & Bank Sampah', value: `${summary.total_facilities ?? summary.total_waste_banks} lokasi` },
+        { label: 'Total Laporan Sampah Warga', value: `${summary.total_reports ?? 0} (${summary.verified_reports ?? 0} terverifikasi)` },
+        { label: 'Total Penjemputan Sampah', value: `${summary.total_pickups} (${summary.completed_pickups} selesai)` },
+        { label: 'Total Fasilitas Daur Ulang', value: `${summary.total_facilities ?? summary.total_waste_banks} lokasi` },
         { label: 'Total Green Points Terdistribusi', value: `${summary.total_points_distributed} pts` },
       ],
-      columns: ['ID', 'Nama Lengkap', 'Email', 'Role', 'Status', 'Terdaftar'],
-      rows: filteredUsers.map((u) => [
+      columns: ['ID', 'Nama Lengkap', 'Email', 'Hak Akses', 'Status', 'Terdaftar'],
+      rows: users.map((u) => [
         u.id,
         u.name,
         u.email,
@@ -127,38 +140,100 @@ export function AdminAnalyticsPage() {
     })
   }
 
+  async function handleExportWasteReportsPdf() {
+    setExportingType('reports')
+    try {
+      const res = await apiRequest<WasteReport[]>('/waste-reports')
+      const list = res.data
+      const totalWeight = list.reduce((s, r) => s + Number(r.estimated_weight || 0), 0)
+      const verified = list.filter((r) => r.verification_status === 'VERIFIED').length
+
+      generateGreenTrackPdf({
+        filename: `Laporan-Sampah-Warga-${new Date().toISOString().slice(0, 10)}.pdf`,
+        title: 'Laporan Rekapitulasi Sampah Warga Surabaya',
+        subtitle: 'Data Pelaporan & Verifikasi Pemilahan Sampah Masyarakat',
+        printedBy: `${currentUser?.name ?? 'Administrator'} (${currentUser?.email ?? '-'})`,
+        summary: [
+          { label: 'Total Laporan Masuk', value: `${list.length} laporan` },
+          { label: 'Laporan Terverifikasi', value: `${verified} laporan` },
+          { label: 'Total Volume Sampah', value: `${totalWeight.toFixed(2)} kg` },
+        ],
+        columns: ['ID', 'Pelapor', 'Kategori', 'Berat (kg)', 'Status', 'Tanggal'],
+        rows: list.map((r) => [
+          `#${r.id}`,
+          r.user?.name ?? `User #${r.user_id}`,
+          r.category?.name ?? '-',
+          `${r.estimated_weight} kg`,
+          r.verification_status,
+          new Date(r.created_at).toLocaleDateString('id-ID'),
+        ]),
+      })
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Gagal mengunduh PDF laporan sampah.')
+    } finally {
+      setExportingType(null)
+    }
+  }
+
+  async function handleExportPickupsPdf() {
+    setExportingType('pickups')
+    try {
+      const res = await apiRequest<PickupRow[]>('/pickups')
+      const list = res.data
+      const totalWeight = list.reduce(
+        (s, p) => s + Number(p.actual_weight ?? p.estimated_weight ?? 0),
+        0
+      )
+      const completed = list.filter((p) => p.status === 'COMPLETED').length
+
+      generateGreenTrackPdf({
+        filename: `Laporan-Penjemputan-Sampah-${new Date().toISOString().slice(0, 10)}.pdf`,
+        title: 'Laporan Rekapitulasi Penjemputan Sampah Surabaya',
+        subtitle: 'Data Permintaan & Penyelesaian Penjemputan Sampah Warga',
+        printedBy: `${currentUser?.name ?? 'Administrator'} (${currentUser?.email ?? '-'})`,
+        summary: [
+          { label: 'Total Permintaan Penjemputan', value: `${list.length} jadwal` },
+          { label: 'Penjemputan Selesai', value: `${completed} jadwal` },
+          { label: 'Total Berat Sampah Terangkut', value: `${totalWeight.toFixed(2)} kg` },
+        ],
+        columns: ['ID', 'Pemohon', 'Kategori', 'Berat (kg)', 'Alamat', 'Status'],
+        rows: list.map((p) => [
+          `#${p.id}`,
+          p.user?.name ?? '-',
+          p.category?.name ?? '-',
+          `${p.actual_weight ?? p.estimated_weight} kg`,
+          p.pickup_address,
+          p.status,
+        ]),
+      })
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Gagal mengunduh PDF penjemputan.')
+    } finally {
+      setExportingType(null)
+    }
+  }
+
   const cards = summary
     ? [
         { label: 'Total Pengguna', value: summary.total_users, sub: `${summary.active_users} akun aktif`, icon: Users },
-        { label: 'Total Sampah Terverifikasi', value: `${summary.total_verified_waste_weight} kg`, sub: `${summary.total_deposits} transaksi setoran`, icon: Scale },
-        { label: 'Total Laporan Sampah', value: summary.total_reports ?? 0, sub: `${summary.verified_reports ?? 0} terverifikasi`, icon: FileText },
-        { label: 'Total Pickup', value: summary.total_pickups, sub: `${summary.completed_pickups} selesai`, icon: Truck },
-        { label: 'Fasilitas & Bank Sampah', value: summary.total_facilities ?? summary.total_waste_banks, sub: `${summary.total_collectors} petugas collector`, icon: Building2 },
-        { label: 'Total Green Points', value: summary.total_points_distributed.toLocaleString('id-ID'), sub: 'Poin terdistribusi', icon: Award },
+        { label: 'Sampah Terverifikasi', value: `${summary.total_verified_waste_weight} kg`, sub: 'Akumulasi kota Surabaya', icon: Scale },
+        { label: 'Laporan Warga', value: summary.total_reports ?? 0, sub: `${summary.verified_reports ?? 0} terverifikasi`, icon: FileText },
+        { label: 'Penjemputan', value: summary.total_pickups, sub: `${summary.completed_pickups} selesai`, icon: Truck },
+        { label: 'Fasilitas Daur Ulang', value: summary.total_facilities ?? summary.total_waste_banks, sub: `${summary.total_collectors} petugas aktif`, icon: Building2 },
+        { label: 'Green Points', value: summary.total_points_distributed.toLocaleString('id-ID'), sub: 'Poin terdistribusi', icon: Award },
       ]
     : []
 
   return (
     <DashboardLayout>
       <div className="max-w-6xl mx-auto space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-[#0F172A]">
-              Admin Analytics & Manajemen Role
-            </h1>
-            <p className="text-sm text-[#64748B] mt-1">
-              Statistik global GreenTrack Surabaya, cetak laporan PDF eksekutif, dan kelola multi-role pengguna.
-            </p>
-          </div>
-
-          <button
-            onClick={handleExportAdminPdf}
-            disabled={!summary || loading}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#14532D] hover:bg-[#16A34A] disabled:opacity-50 text-white text-sm font-medium transition shadow-sm"
-          >
-            <Download className="w-4 h-4" />
-            Download Laporan PDF Admin
-          </button>
+        <div>
+          <h1 className="text-2xl font-bold text-[#0F172A]">
+            Analytics & Pusat Laporan
+          </h1>
+          <p className="text-sm text-[#64748B] mt-1">
+            Ringkasan statistik pengelolaan sampah Surabaya, unduh laporan resmi PDF, dan kelola akun pengguna.
+          </p>
         </div>
 
         {error && (
@@ -175,6 +250,7 @@ export function AdminAnalyticsPage() {
           </div>
         )}
 
+        {/* KPI Cards */}
         {loading ? (
           <div className="p-8 text-center text-sm text-[#64748B]">Memuat analitik...</div>
         ) : (
@@ -197,15 +273,56 @@ export function AdminAnalyticsPage() {
           </div>
         )}
 
-        {/* Multi-Role User Management Table */}
+        {/* Centralized PDF Report Center */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+          <div>
+            <h2 className="font-semibold text-base text-[#0F172A]">
+              Pusat Cetak Laporan Resmi (PDF)
+            </h2>
+            <p className="text-xs text-[#64748B] mt-0.5">
+              Unduh dokumen rekapitulasi operasional GreenTrack dalam format PDF siap cetak.
+            </p>
+          </div>
+
+          <div className="grid sm:grid-cols-3 gap-3">
+            <button
+              onClick={handleExportExecutivePdf}
+              disabled={!summary || loading}
+              className="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-[#14532D] hover:bg-[#16A34A] disabled:opacity-50 text-white text-sm font-medium transition"
+            >
+              <Download className="w-4 h-4" />
+              Laporan Eksekutif (PDF)
+            </button>
+
+            <button
+              onClick={handleExportWasteReportsPdf}
+              disabled={exportingType === 'reports' || loading}
+              className="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-white border border-slate-200 hover:border-[#16A34A] text-[#0F172A] disabled:opacity-50 text-sm font-medium transition"
+            >
+              <Download className="w-4 h-4 text-[#16A34A]" />
+              {exportingType === 'reports' ? 'Menyiapkan...' : 'Rekap Laporan Sampah (PDF)'}
+            </button>
+
+            <button
+              onClick={handleExportPickupsPdf}
+              disabled={exportingType === 'pickups' || loading}
+              className="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-white border border-slate-200 hover:border-[#16A34A] text-[#0F172A] disabled:opacity-50 text-sm font-medium transition"
+            >
+              <Download className="w-4 h-4 text-[#16A34A]" />
+              {exportingType === 'pickups' ? 'Menyiapkan...' : 'Rekap Penjemputan (PDF)'}
+            </button>
+          </div>
+        </div>
+
+        {/* User & Role Management Table */}
         <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
           <div className="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 className="font-semibold text-base text-[#0F172A]">
-                Manajemen Pengguna & Multi-Role (RBAC)
+                Manajemen Akun & Hak Akses
               </h2>
               <p className="text-xs text-[#64748B]">
-                Ubah hak akses role pengguna antara USER, COLLECTOR, WASTE_BANK, dan ADMIN.
+                Kelola daftar pengguna terdaftar serta atur penugasan petugas atau pengelola fasilitas.
               </p>
             </div>
 
@@ -225,7 +342,7 @@ export function AdminAnalyticsPage() {
                 onChange={(e) => setRoleFilter(e.target.value)}
                 className="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
               >
-                <option value="">Semua Role</option>
+                <option value="">Semua Peran</option>
                 {ROLES.map((r) => (
                   <option key={r} value={r}>
                     {r}
@@ -241,8 +358,8 @@ export function AdminAnalyticsPage() {
                 <tr>
                   <th className="px-5 py-3">Nama</th>
                   <th className="px-5 py-3">Email</th>
-                  <th className="px-5 py-3">Role Aktif</th>
-                  <th className="px-5 py-3 text-right">Ubah Role</th>
+                  <th className="px-5 py-3">Peran</th>
+                  <th className="px-5 py-3 text-right">Atur Peran</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
