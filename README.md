@@ -4,6 +4,10 @@
 
 Monorepo untuk platform pengelolaan sampah digital **GreenTrack** (implementasi awal: Kota Surabaya).
 
+- **Live Web (Wasmer Edge):** https://greentrack.wasmer.app
+- **Live Web (Vercel):** https://greentrack-xi.vercel.app
+- **Live API & AI Service (Supabase Edge):** https://zubcetsxpiabvwrsvrrt.supabase.co/functions/v1/api
+
 ## Struktur Monorepo
 
 ```text
