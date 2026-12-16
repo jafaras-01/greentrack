@@ -1,8 +1,13 @@
 import type { ApiResponse } from '../types/auth'
 
+const isVercelHost =
+  typeof window !== 'undefined' && window.location.hostname.endsWith('vercel.app')
+
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ||
-  'https://zubcetsxpiabvwrsvrrt.supabase.co/functions/v1/api'
+  (isVercelHost
+    ? 'https://zubcetsxpiabvwrsvrrt.supabase.co/functions/v1/api'
+    : '/api/v1')
 
 const TOKEN_KEY = 'greentrack_token'
 

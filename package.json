@@ -1,11 +1,11 @@
 {
-  "name": "greentrack",
+  "name": "greentrack-laravel",
   "private": true,
   "version": "1.0.0",
-  "description": "GreenTrack — Smart Waste Management Platform",
+  "description": "GreenTrack — Smart Waste Management Platform (Laravel MVC + MySQL)",
   "scripts": {
-    "install:frontend": "npm --prefix frontend install",
-    "build": "npm --prefix frontend install && npm --prefix frontend run build",
-    "dev": "npm --prefix frontend run dev"
+    "build": "echo \"Prebuilt UI ready in public/assets and resources/views/app.blade.php\"",
+    "build:ui": "npm --prefix frontend install && npm --prefix frontend run build",
+    "dev:ui": "npm --prefix frontend run dev"
   }
 }

@@ -1,52 +1,32 @@
-# GreenTrack — Smart Waste Management Platform
+# GreenTrack — Smart Waste Management Platform (Laravel MVC + MySQL)
 
 > Track Waste. Build a Greener Future.
 
-Monorepo untuk platform pengelolaan sampah digital **GreenTrack** (implementasi awal: Kota Surabaya).
+Aplikasi web pengelolaan sampah terintegrasi berbasis **Laravel 11 (PHP MVC)** dan database **MySQL** (implementasi awal: Kota Surabaya).
 
-- **Live Web (Wasmer Edge):** https://greentrack.wasmer.app
-- **Live Web (Vercel):** https://greentrack-xi.vercel.app
-- **Live API & AI Service (Supabase Edge):** https://zubcetsxpiabvwrsvrrt.supabase.co/functions/v1/api
+- **Live Web (Wasmer Edge — Laravel + MySQL):** https://greentrack.wasmer.app
+- **Repositori GitHub:** https://github.com/jafaras-01/greentrack
 
-## Struktur Monorepo
+## Fitur Utama (Sesuai Ketentuan Project Web Framework)
+1. **Framework Laravel MVC** (`app/Models`, `app/Http/Controllers`, `resources/views/app.blade.php`, `routes/web.php`, `routes/api.php`)
+2. **Database MySQL** (18 tabel relasional + auto-migration & seeder data Surabaya)
+3. **Authentication (Login, Register & Logout)**
+4. **Multi-Role RBAC (4 Role):** `ADMIN`, `USER`, `COLLECTOR`, `WASTE_BANK`
+5. **CRUD Penuh (3 Modul):** Waste Reports, Waste Pickups & Tracking, Facilities / Bank Sampah
+6. **Generate Laporan PDF:** Ekspor `.pdf` resmi di Dashboard, Waste Reports, Pickups, Facilities, dan Admin Analytics
+7. **Dashboard Statistik Real-Time, Pencarian & Filter, Responsif (Desktop & Mobile), dan Validasi Input**
 
-```text
-greentrack/
-├── frontend/          # React + TypeScript + Vite + Tailwind CSS + shadcn/ui
-├── backend/           # Laravel (PHP 8.2+) REST API + Sanctum + PostgreSQL
-├── ai-service/        # Python + FastAPI AI Waste Classification Service
-├── docker-compose.yml # PostgreSQL + PostGIS untuk development lokal
-└── README.md
-```
+## Akun Demo Pengujian Multi-Role
+- **Admin:** `admin@greentrack.id` / `Admin123!`
+- **User:** `user@greentrack.id` / `User1234!`
+- **Collector:** `collector@greentrack.id` / `Collector123!`
 
-## Quick Start (Development)
-
-### 1. Database (PostgreSQL)
-Jalankan PostgreSQL lokal (atau `docker compose up -d`), atau gunakan koneksi PostgreSQL cloud (Supabase / Neon) dan isi di `backend/.env`.
-
-### 2. Backend (Laravel — Port 8000)
+## Menjalankan Lokal (Laragon / XAMPP / PHP + MySQL)
 ```powershell
-cd backend
+composer install
 copy .env.example .env
-php artisan key:generate
+# Buat database MySQL bernama `greentrack`, sesuaikan DB_USERNAME & DB_PASSWORD di .env
 php artisan migrate --seed
-php artisan serve --port=8000
+php artisan serve
 ```
-
-### 3. AI Service (FastAPI — Port 8001)
-```powershell
-cd ai-service
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-copy .env.example .env
-uvicorn app.main:app --reload --port 8001
-```
-
-### 4. Frontend (React + Vite — Port 5173)
-```powershell
-cd frontend
-copy .env.example .env
-npm install
-npm run dev
-```
+Buka `http://localhost:8000`.
