@@ -51,15 +51,18 @@ Route::prefix('v1')->group(function () {
         Route::patch('/classifications/{classification}/correction', [ClassificationController::class, 'correction']);
         Route::delete('/classifications/{classification}', [ClassificationController::class, 'destroy']);
 
-        // Waste Reports
+        // Waste Reports (Full CRUD)
         Route::get('/waste-reports', [WasteReportController::class, 'index']);
         Route::post('/waste-reports', [WasteReportController::class, 'store']);
         Route::get('/waste-reports/{wasteReport}', [WasteReportController::class, 'show']);
+        Route::put('/waste-reports/{wasteReport}', [WasteReportController::class, 'update']);
         Route::delete('/waste-reports/{wasteReport}', [WasteReportController::class, 'destroy']);
 
-        // Waste Pickups
+        // Waste Pickups (Full CRUD)
         Route::get('/pickups', [PickupController::class, 'index']);
         Route::post('/pickups', [PickupController::class, 'store']);
+        Route::put('/pickups/{pickup}', [PickupController::class, 'update']);
+        Route::delete('/pickups/{pickup}', [PickupController::class, 'destroy']);
         Route::patch('/pickups/{pickup}/cancel', [PickupController::class, 'cancel']);
         Route::patch('/pickups/{pickup}/status', [PickupController::class, 'updateStatus']);
         Route::post('/pickups/{pickup}/evidence', [PickupController::class, 'uploadEvidence']);
@@ -68,6 +71,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/deposits', [DepositController::class, 'index']);
         Route::middleware(EnsureUserHasRole::class . ':WASTE_BANK,ADMIN')->group(function () {
             Route::post('/facilities', [FacilityController::class, 'store']);
+            Route::put('/facilities/{facility}', [FacilityController::class, 'update']);
+            Route::delete('/facilities/{facility}', [FacilityController::class, 'destroy']);
             Route::post('/deposits', [DepositController::class, 'store']);
             Route::patch('/deposits/{deposit}/verify', [DepositController::class, 'verify']);
             Route::patch('/deposits/{deposit}/reject', [DepositController::class, 'reject']);

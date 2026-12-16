@@ -92,4 +92,38 @@ class FacilityController extends Controller
             'meta' => null,
         ], Response::HTTP_CREATED);
     }
+
+    public function update(Request $request, Facility $facility): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'min:3', 'max:200'],
+            'type' => ['required', 'in:BANK_SAMPAH,TPS,TPS_3R,RECYCLING_CENTER,COMPOSTING_CENTER'],
+            'address' => ['required', 'string', 'min:5', 'max:500'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'description' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $facility->update($validated);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Facility updated.',
+            'data' => $facility->fresh('wasteCategories'),
+            'meta' => null,
+        ]);
+    }
+
+    public function destroy(Facility $facility): JsonResponse
+    {
+        $facility->delete();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Facility deleted.',
+            'data' => null,
+            'meta' => null,
+        ]);
+    }
 }

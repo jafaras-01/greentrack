@@ -27,6 +27,14 @@ class WasteReportController extends Controller
             $query->where('verification_status', strtoupper($request->string('status')));
         }
 
+        if ($request->filled('category_id')) {
+            $query->where('category_id', $request->integer('category_id'));
+        }
+
+        if ($request->filled('search')) {
+            $query->where('description', 'ILIKE', '%' . trim($request->string('search')) . '%');
+        }
+
         $reports = $query->paginate(15);
 
         return response()->json([
@@ -96,6 +104,37 @@ class WasteReportController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Waste report retrieved.',
+            'data' => $wasteReport,
+            'meta' => null,
+        ]);
+    }
+
+    public function update(Request $request, WasteReport $wasteReport): JsonResponse
+    {
+        $user = $request->user();
+        if (!$user->hasRole(Role::ADMIN) && $wasteReport->user_id !== $user->id) {
+            return response()->json(['success' => false, 'message' => 'Forbidden.'], Response::HTTP_FORBIDDEN);
+        }
+
+        if (!$user->hasRole(Role::ADMIN) && $wasteReport->verification_status === WasteReport::STATUS_VERIFIED) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Laporan yang sudah diverifikasi tidak dapat diubah.',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $validated = $request->validate([
+            'category_id' => ['required', 'integer', 'exists:waste_categories,id'],
+            'estimated_weight' => ['required', 'numeric', 'gt:0', 'max:10000'],
+            'description' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $wasteReport->update($validated);
+        $wasteReport->load('category');
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Waste report updated successfully.',
             'data' => $wasteReport,
             'meta' => null,
         ]);

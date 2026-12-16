@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react'
 import {
   Upload,
   CheckCircle2,
@@ -6,9 +6,14 @@ import {
   Clock,
   AlertCircle,
   Trash2,
+  Pencil,
+  Search,
+  Download,
+  X,
 } from 'lucide-react'
 import { apiRequest, ApiError } from '../../lib/api'
 import type { WasteCategory, WasteReport, VerificationStatus } from '../../types/waste'
+import { generateGreenTrackPdf } from '../../utils/pdfReport'
 import { useAuth } from '../auth/AuthContext'
 import { DashboardLayout } from '../dashboard/DashboardLayout'
 
@@ -48,15 +53,29 @@ export function WasteReportsPage() {
   const [reports, setReports] = useState<WasteReport[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [formMessage, setFormMessage] = useState<string | null>(null)
 
-  // Form state
+  // Search & Filter state
+  const [searchQuery, setSearchQuery] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
+  const [categoryFilter, setCategoryFilter] = useState('')
+
+  // Create form state + validation
   const [categoryId, setCategoryId] = useState('')
   const [estimatedWeight, setEstimatedWeight] = useState('')
   const [description, setDescription] = useState('')
   const [imageFile, setImageFile] = useState<File | null>(null)
   const [imagePreview, setImagePreview] = useState<string | null>(null)
+  const [fieldErrors, setFieldErrors] = useState<{ weight?: string; description?: string }>({})
   const [submitting, setSubmitting] = useState(false)
-  const [formMessage, setFormMessage] = useState<string | null>(null)
+
+  // Edit modal state
+  const [editingReport, setEditingReport] = useState<WasteReport | null>(null)
+  const [editCategoryId, setEditCategoryId] = useState('')
+  const [editWeight, setEditWeight] = useState('')
+  const [editDescription, setEditDescription] = useState('')
+  const [editError, setEditError] = useState<string | null>(null)
+  const [savingEdit, setSavingEdit] = useState(false)
 
   async function loadData() {
     setLoading(true)
@@ -87,15 +106,29 @@ export function WasteReportsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  const filteredReports = useMemo(() => {
+    return reports.filter((rep) => {
+      const matchesStatus = !statusFilter || rep.verification_status === statusFilter
+      const matchesCat = !categoryFilter || String(rep.category_id) === categoryFilter
+      const q = searchQuery.trim().toLowerCase()
+      const matchesSearch =
+        !q ||
+        (rep.description ?? '').toLowerCase().includes(q) ||
+        (rep.category?.name ?? '').toLowerCase().includes(q) ||
+        (rep.user?.name ?? '').toLowerCase().includes(q)
+      return matchesStatus && matchesCat && matchesSearch
+    })
+  }, [reports, statusFilter, categoryFilter, searchQuery])
+
   function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file) return
     if (!ALLOWED_MIME.includes(file.type)) {
-      setError('Format gambar harus JPG, PNG, atau WebP.')
+      setError('Validasi gagal: Format gambar wajib JPG, PNG, atau WebP.')
       return
     }
     if (file.size > MAX_FILE_BYTES) {
-      setError('Ukuran gambar maksimal 5 MB.')
+      setError('Validasi gagal: Ukuran gambar maksimal 5 MB.')
       return
     }
     setError(null)
@@ -103,8 +136,24 @@ export function WasteReportsPage() {
     setImagePreview(URL.createObjectURL(file))
   }
 
+  function validateCreate(): boolean {
+    const errs: { weight?: string; description?: string } = {}
+    const w = Number(estimatedWeight)
+    if (!estimatedWeight || Number.isNaN(w) || w <= 0) {
+      errs.weight = 'Berat sampah wajib diisi dan harus lebih dari 0 kg.'
+    } else if (w > 10000) {
+      errs.weight = 'Berat sampah maksimal 10.000 kg per laporan.'
+    }
+    if (description.trim().length > 1000) {
+      errs.description = 'Catatan maksimal 1000 karakter.'
+    }
+    setFieldErrors(errs)
+    return Object.keys(errs).length === 0
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
+    if (!validateCreate()) return
     setError(null)
     setFormMessage(null)
     setSubmitting(true)
@@ -125,12 +174,50 @@ export function WasteReportsPage() {
       setDescription('')
       setImageFile(null)
       setImagePreview(null)
-      setFormMessage('Laporan sampah berhasil dikirim dengan status PENDING.')
+      setFieldErrors({})
+      setFormMessage('Laporan sampah berhasil ditambahkan (Status: PENDING).')
       await loadData()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Gagal mengirim laporan.')
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  function openEditModal(rep: WasteReport) {
+    setEditingReport(rep)
+    setEditCategoryId(String(rep.category_id))
+    setEditWeight(String(rep.estimated_weight))
+    setEditDescription(rep.description ?? '')
+    setEditError(null)
+  }
+
+  async function handleSaveEdit(e: FormEvent) {
+    e.preventDefault()
+    if (!editingReport) return
+    const w = Number(editWeight)
+    if (!editWeight || Number.isNaN(w) || w <= 0 || w > 10000) {
+      setEditError('Berat sampah harus antara 0.1 kg hingga 10.000 kg.')
+      return
+    }
+    setSavingEdit(true)
+    setEditError(null)
+    try {
+      await apiRequest<WasteReport>(`/waste-reports/${editingReport.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          category_id: Number(editCategoryId),
+          estimated_weight: w,
+          description: editDescription.trim() || null,
+        }),
+      })
+      setEditingReport(null)
+      setFormMessage(`Laporan #${editingReport.id} berhasil diperbarui.`)
+      await loadData()
+    } catch (err) {
+      setEditError(err instanceof ApiError ? err.message : 'Gagal memperbarui laporan.')
+    } finally {
+      setSavingEdit(false)
     }
   }
 
@@ -140,6 +227,7 @@ export function WasteReportsPage() {
         method: 'PATCH',
         body: JSON.stringify({ status }),
       })
+      setFormMessage(`Status laporan #${id} diubah menjadi ${status}.`)
       await loadData()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Gagal memverifikasi laporan.')
@@ -147,22 +235,66 @@ export function WasteReportsPage() {
   }
 
   async function handleDelete(id: number) {
+    if (!window.confirm('Yakin ingin menghapus laporan sampah ini?')) return
     try {
       await apiRequest(`/waste-reports/${id}`, { method: 'DELETE' })
+      setFormMessage(`Laporan #${id} berhasil dihapus.`)
       await loadData()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Gagal menghapus laporan.')
     }
   }
 
+  function handleExportPdf() {
+    const totalWeight = filteredReports.reduce(
+      (s, r) => s + Number(r.estimated_weight || 0),
+      0
+    )
+    const verifiedCount = filteredReports.filter(
+      (r) => r.verification_status === 'VERIFIED'
+    ).length
+
+    generateGreenTrackPdf({
+      filename: `Laporan-Sampah-GreenTrack-${new Date().toISOString().slice(0, 10)}.pdf`,
+      title: 'Laporan Pencatatan & Pemilahan Sampah (Waste Reports)',
+      subtitle: 'Rekapitulasi Aktivitas Pelaporan Sampah GreenTrack Surabaya',
+      printedBy: `${user?.name ?? '-'} (${user?.role ?? '-'})`,
+      summary: [
+        { label: 'Jumlah Data Tercetak', value: `${filteredReports.length} laporan` },
+        { label: 'Laporan Terverifikasi', value: `${verifiedCount} laporan` },
+        { label: 'Total Estimasi Berat', value: `${totalWeight.toFixed(2)} kg` },
+      ],
+      columns: ['ID', 'Kategori', 'Berat (kg)', 'Catatan', 'Status', 'Tanggal'],
+      rows: filteredReports.map((r) => [
+        `#${r.id}`,
+        r.category?.name ?? `#${r.category_id}`,
+        `${r.estimated_weight} kg`,
+        r.description || '-',
+        r.verification_status,
+        new Date(r.created_at).toLocaleDateString('id-ID'),
+      ]),
+    })
+  }
+
   return (
     <DashboardLayout>
       <div className="max-w-6xl mx-auto space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold text-[#0F172A]">Waste Reports</h1>
-          <p className="text-sm text-[#64748B] mt-1">
-            Catat aktivitas pemilahan sampah Anda. Laporan terverifikasi akan dihitung ke statistik kontribusi.
-          </p>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-[#0F172A]">Waste Reports (CRUD)</h1>
+            <p className="text-sm text-[#64748B] mt-1">
+              Tambah, edit, hapus, filter, dan cetak PDF laporan pemilahan sampah Anda.
+            </p>
+          </div>
+
+          <button
+            onClick={handleExportPdf}
+            disabled={loading}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#14532D] hover:bg-[#16A34A] disabled:opacity-50 text-white text-sm font-medium transition shadow-sm"
+          >
+            <Download className="w-4 h-4" />
+            Export Laporan PDF
+          </button>
         </div>
 
         {error && (
@@ -182,6 +314,7 @@ export function WasteReportsPage() {
         {/* Create Report Form */}
         <form
           onSubmit={handleSubmit}
+          noValidate
           className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4"
         >
           <h2 className="font-semibold text-base text-[#0F172A]">Buat Laporan Sampah Baru</h2>
@@ -189,10 +322,9 @@ export function WasteReportsPage() {
           <div className="grid sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium text-[#0F172A] mb-1.5">
-                Kategori Sampah
+                Kategori Sampah <span className="text-[#DC2626]">*</span>
               </label>
               <select
-                required
                 value={categoryId}
                 onChange={(e) => setCategoryId(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#16A34A]/30 focus:border-[#16A34A]"
@@ -207,18 +339,28 @@ export function WasteReportsPage() {
 
             <div>
               <label className="block text-sm font-medium text-[#0F172A] mb-1.5">
-                Estimasi Berat (kg)
+                Estimasi Berat (kg) <span className="text-[#DC2626]">*</span>
               </label>
               <input
                 type="number"
                 step="0.1"
                 min="0.1"
-                required
                 value={estimatedWeight}
-                onChange={(e) => setEstimatedWeight(e.target.value)}
+                onChange={(e) => {
+                  setEstimatedWeight(e.target.value)
+                  if (fieldErrors.weight)
+                    setFieldErrors((prev) => ({ ...prev, weight: undefined }))
+                }}
                 placeholder="contoh: 2.5"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#16A34A]/30 focus:border-[#16A34A]"
+                className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 ${
+                  fieldErrors.weight
+                    ? 'border-[#DC2626] focus:ring-red-200'
+                    : 'border-slate-200 focus:ring-[#16A34A]/30 focus:border-[#16A34A]'
+                }`}
               />
+              {fieldErrors.weight && (
+                <p className="text-xs text-[#DC2626] mt-1">{fieldErrors.weight}</p>
+              )}
             </div>
           </div>
 
@@ -233,13 +375,16 @@ export function WasteReportsPage() {
               placeholder="Contoh: Botol plastik bersih sudah dipilah dari rumah"
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#16A34A]/30 focus:border-[#16A34A]"
             />
+            {fieldErrors.description && (
+              <p className="text-xs text-[#DC2626] mt-1">{fieldErrors.description}</p>
+            )}
           </div>
 
           <div>
             <label className="block text-sm font-medium text-[#0F172A] mb-1.5">
               Foto Sampah (JPG/PNG/WebP, maks 5 MB)
             </label>
-            <label className="flex items-center justify-center gap-2 px-4 py-6 rounded-xl border-2 border-dashed border-slate-200 hover:border-[#16A34A] cursor-pointer transition text-sm text-[#64748B]">
+            <label className="flex items-center justify-center gap-2 px-4 py-5 rounded-xl border-2 border-dashed border-slate-200 hover:border-[#16A34A] cursor-pointer transition text-sm text-[#64748B]">
               <Upload className="w-4 h-4 text-[#16A34A]" />
               <span>{imageFile ? imageFile.name : 'Pilih atau unggah foto sampah'}</span>
               <input
@@ -253,7 +398,7 @@ export function WasteReportsPage() {
               <img
                 src={imagePreview}
                 alt="Preview sampah"
-                className="mt-3 h-32 w-32 object-cover rounded-xl border border-slate-200"
+                className="mt-3 h-28 w-28 object-cover rounded-xl border border-slate-200"
               />
             )}
           </div>
@@ -263,54 +408,95 @@ export function WasteReportsPage() {
             disabled={submitting}
             className="px-5 py-2.5 rounded-xl bg-[#16A34A] hover:bg-[#15803D] disabled:opacity-60 text-white text-sm font-medium transition"
           >
-            {submitting ? 'Mengirim...' : 'Kirim Laporan'}
+            {submitting ? 'Mengirim...' : 'Simpan Laporan'}
           </button>
         </form>
 
-        {/* Report History */}
+        {/* Search & Filter + Report Table */}
         <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-          <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-            <h2 className="font-semibold text-base text-[#0F172A]">Riwayat Laporan</h2>
-            <span className="text-xs text-[#64748B]">{reports.length} laporan</span>
+          <div className="p-5 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div>
+              <h2 className="font-semibold text-base text-[#0F172A]">Daftar Laporan Sampah</h2>
+              <p className="text-xs text-[#64748B]">
+                Menampilkan {filteredReports.length} dari {reports.length} laporan
+              </p>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2">
+              <div className="relative">
+                <Search className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Cari catatan / kategori..."
+                  className="pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs w-full sm:w-52"
+                />
+              </div>
+
+              <select
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                className="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
+              >
+                <option value="">Semua Kategori</option>
+                {categories.map((cat) => (
+                  <option key={cat.id} value={String(cat.id)}>
+                    {cat.name}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
+              >
+                <option value="">Semua Status</option>
+                <option value="PENDING">Pending</option>
+                <option value="VERIFIED">Verified</option>
+                <option value="REJECTED">Rejected</option>
+              </select>
+            </div>
           </div>
 
           {loading ? (
             <div className="p-8 text-center text-sm text-[#64748B]">Memuat laporan...</div>
-          ) : reports.length === 0 ? (
+          ) : filteredReports.length === 0 ? (
             <div className="p-8 text-center text-sm text-[#64748B]">
-              Belum ada laporan sampah. Buat laporan pertamamu di atas.
+              Tidak ada laporan sampah yang sesuai pencarian/filter.
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm text-left">
                 <thead className="bg-[#F8FAFC] text-xs uppercase text-[#64748B] border-b border-slate-200">
                   <tr>
-                    <th className="px-6 py-3">Kategori</th>
-                    <th className="px-6 py-3">Estimasi Berat</th>
-                    <th className="px-6 py-3">Status</th>
-                    <th className="px-6 py-3">Tanggal</th>
-                    <th className="px-6 py-3 text-right">Aksi</th>
+                    <th className="px-5 py-3">Kategori & Catatan</th>
+                    <th className="px-5 py-3">Estimasi Berat</th>
+                    <th className="px-5 py-3">Status</th>
+                    <th className="px-5 py-3">Tanggal</th>
+                    <th className="px-5 py-3 text-right">Aksi CRUD</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {reports.map((rep) => (
+                  {filteredReports.map((rep) => (
                     <tr key={rep.id} className="hover:bg-slate-50/70">
-                      <td className="px-6 py-4 font-medium text-[#0F172A]">
-                        {rep.category?.name ?? `#${rep.category_id}`}
+                      <td className="px-5 py-4 font-medium text-[#0F172A]">
+                        #{rep.id} • {rep.category?.name ?? `#${rep.category_id}`}
                         {rep.description && (
                           <p className="text-xs text-[#64748B] font-normal mt-0.5 line-clamp-1">
                             {rep.description}
                           </p>
                         )}
                       </td>
-                      <td className="px-6 py-4">{rep.estimated_weight} kg</td>
-                      <td className="px-6 py-4">
+                      <td className="px-5 py-4 font-medium">{rep.estimated_weight} kg</td>
+                      <td className="px-5 py-4">
                         <StatusBadge status={rep.verification_status} />
                       </td>
-                      <td className="px-6 py-4 text-[#64748B]">
+                      <td className="px-5 py-4 text-[#64748B]">
                         {new Date(rep.created_at).toLocaleDateString('id-ID')}
                       </td>
-                      <td className="px-6 py-4 text-right space-x-2">
+                      <td className="px-5 py-4 text-right whitespace-nowrap space-x-1.5">
                         {isAdmin && rep.verification_status === 'PENDING' && (
                           <>
                             <button
@@ -327,14 +513,25 @@ export function WasteReportsPage() {
                             </button>
                           </>
                         )}
-                        {rep.verification_status !== 'VERIFIED' && (
-                          <button
-                            onClick={() => handleDelete(rep.id)}
-                            className="p-1.5 rounded-lg text-[#64748B] hover:text-[#DC2626] hover:bg-red-50 transition"
-                            title="Hapus laporan"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                        {(isAdmin || rep.verification_status !== 'VERIFIED') && (
+                          <>
+                            <button
+                              onClick={() => openEditModal(rep)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-medium text-[#0F172A] hover:border-[#16A34A] hover:text-[#16A34A] transition"
+                              title="Edit laporan"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                              Edit
+                            </button>
+                            <button
+                              onClick={() => handleDelete(rep.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-red-200 text-xs font-medium text-[#DC2626] hover:bg-red-50 transition"
+                              title="Hapus laporan"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              Hapus
+                            </button>
+                          </>
                         )}
                       </td>
                     </tr>
@@ -345,6 +542,93 @@ export function WasteReportsPage() {
           )}
         </div>
       </div>
+
+      {/* Edit Modal */}
+      {editingReport && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-lg text-[#0F172A]">
+                Edit Laporan Sampah #{editingReport.id}
+              </h3>
+              <button
+                onClick={() => setEditingReport(null)}
+                className="p-1 rounded-lg hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {editError && (
+              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-[#DC2626]">
+                {editError}
+              </div>
+            )}
+
+            <form onSubmit={handleSaveEdit} noValidate className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-[#0F172A] mb-1">
+                  Kategori Sampah
+                </label>
+                <select
+                  value={editCategoryId}
+                  onChange={(e) => setEditCategoryId(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm bg-white"
+                >
+                  {categories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-[#0F172A] mb-1">
+                  Estimasi Berat (kg)
+                </label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0.1"
+                  value={editWeight}
+                  onChange={(e) => setEditWeight(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-[#0F172A] mb-1">
+                  Catatan
+                </label>
+                <textarea
+                  rows={2}
+                  value={editDescription}
+                  onChange={(e) => setEditDescription(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingReport(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-medium text-[#64748B]"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEdit}
+                  className="px-4 py-2 rounded-xl bg-[#16A34A] hover:bg-[#15803D] disabled:opacity-60 text-white text-sm font-medium"
+                >
+                  {savingEdit ? 'Menyimpan...' : 'Simpan Perubahan'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </DashboardLayout>
   )
 }

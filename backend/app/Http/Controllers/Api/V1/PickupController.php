@@ -35,6 +35,16 @@ class PickupController extends Controller
             $query->whereHas('assignments', fn ($q) => $q->where('collector_id', $user->id));
         }
 
+        if ($request->filled('status')) {
+            $query->where('status', strtoupper($request->string('status')));
+        }
+        if ($request->filled('category_id')) {
+            $query->where('category_id', $request->integer('category_id'));
+        }
+        if ($request->filled('search')) {
+            $query->where('pickup_address', 'ILIKE', '%' . trim($request->string('search')) . '%');
+        }
+
         $pickups = $query->paginate(15);
 
         return response()->json([
@@ -92,6 +102,48 @@ class PickupController extends Controller
             'data' => $pickup,
             'meta' => null,
         ], Response::HTTP_CREATED);
+    }
+
+    public function update(Request $request, PickupRequest $pickup): JsonResponse
+    {
+        $user = $request->user();
+        if (!$user->hasRole(Role::ADMIN) && $pickup->user_id !== $user->id) {
+            return response()->json(['success' => false, 'message' => 'Forbidden.'], Response::HTTP_FORBIDDEN);
+        }
+
+        $validated = $request->validate([
+            'category_id' => ['required', 'integer', 'exists:waste_categories,id'],
+            'estimated_weight' => ['required', 'numeric', 'gt:0', 'max:10000'],
+            'pickup_address' => ['required', 'string', 'min:5', 'max:500'],
+            'scheduled_at' => ['required', 'date'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $pickup->update($validated);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Pickup updated.',
+            'data' => $pickup->fresh('category'),
+            'meta' => null,
+        ]);
+    }
+
+    public function destroy(Request $request, PickupRequest $pickup): JsonResponse
+    {
+        $user = $request->user();
+        if (!$user->hasRole(Role::ADMIN) && $pickup->user_id !== $user->id) {
+            return response()->json(['success' => false, 'message' => 'Forbidden.'], Response::HTTP_FORBIDDEN);
+        }
+
+        $pickup->delete();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Pickup deleted.',
+            'data' => null,
+            'meta' => null,
+        ]);
     }
 
     public function cancel(Request $request, PickupRequest $pickup): JsonResponse
